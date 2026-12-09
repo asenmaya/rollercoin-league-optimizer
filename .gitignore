@@ -1,2 +1,4 @@
 data/snapshot.json
 .claude/
+node_modules/
+dist/
