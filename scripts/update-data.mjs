@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-const DATA = join(dirname(fileURLToPath(import.meta.url)), '..', 'data.js');
+const DATA = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'data.js');
 const MAX_HISTORY = 60;
 
 function load() {
