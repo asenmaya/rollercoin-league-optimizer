@@ -149,8 +149,9 @@ export default function App() {
     const max = Math.max(...priced.map((r) => Math.max(r.x.usd! * p, gOf(r.c)?.v ?? 0))) || 1;
     const withdrawable = priced.filter((r) => r.x.wdDays != null).sort((a, b) => a.x.wdDays! - b.x.wdDays!)[0];
     const coinSeries = (c: string) => SNAPS.map((s) => (M.calc(league, c, o, s.src)?.usd ?? 0) * p);
+    const meanSeries = SNAPS.map((s) => (M.mean(league, o, s.src) ?? 0) * p);
     const totSeries = SNAPS.map((s) => (M.total(league, o, s.src) ?? 0) * p);
-    return { priced, internal, gOf, max, best: priced[priced.length - 1], withdrawable, coinSeries, tot: M.total(league, o) ?? 0, totSeries };
+    return { priced, internal, gOf, max, best: priced[priced.length - 1], withdrawable, coinSeries, tot: M.total(league, o) ?? 0, mean: M.mean(league, o) ?? 0, meanSeries, totSeries };
   }, [league, mode, power, p, cmp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { best, mineRow, rows } = A;
@@ -188,7 +189,7 @@ export default function App() {
   const paletteItems: CommandItem[] = [
     { id: "view:coin", label: "Comparar ligas", description: "¿Qué liga me conviene?", group: "Vistas", icon: <Trophy className="size-[18px]" /> },
     { id: "view:league", label: "Ver una liga", description: "¿Qué moneda rinde más en ella?", group: "Vistas", icon: <Layers className="size-[18px]" /> },
-    ...["TOTAL", ...M.coins].map((c) => ({ id: `coin:${c}`, label: c === "TOTAL" ? "Total USD" : c, description: "Compararla en todas las ligas", group: "Monedas", keywords: [c], icon: c === "TOTAL" ? <Coins className="size-[18px]" /> : <CoinIc c={c} cls="size-[18px]" /> })),
+    ...["TOTAL", ...M.coins].map((c) => ({ id: `coin:${c}`, label: c === "TOTAL" ? "Mejor moneda (USD)" : c, description: "Compararla en todas las ligas", group: "Monedas", keywords: [c], icon: c === "TOTAL" ? <Coins className="size-[18px]" /> : <CoinIc c={c} cls="size-[18px]" /> })),
     ...M.LEAGUES.map((l) => ({ id: `league:${l.name}`, label: l.name, description: "Ver todas sus monedas", group: "Ligas", icon: <LeagueIc n={l.name} cls="size-[18px]" /> })),
   ];
 
@@ -225,7 +226,7 @@ export default function App() {
           <div className="min-w-0 text-[15px] leading-relaxed">
             <p>
               Con un poder de liga de <b>{num(lpower)} Eh/s</b> estás en <span className="inline-flex items-center gap-1.5 align-middle font-semibold"><LeagueIc n={mine.name} cls="size-5" />{mine.name}</span> y ganarías unos <b className="text-[var(--accent)]">{usd(V.mineT.v)}</b> por {per}
-              <span className="text-[var(--text-secondary)]"> sumando todas las monedas{mode === "max" ? ", con la potencia máxima de la liga" : ""}.</span>
+              <span className="text-[var(--text-secondary)]"> si minas solo la moneda que más paga{mode === "max" ? " (potencia máxima de la liga)" : ""}; repartiendo tu poder a partes iguales entre todas, unos {usd((M.mean(mine.name, o) ?? 0) * p)}.</span>
             </p>
             <p className="text-[var(--text-secondary)]">
               {V.bestT.l.name === mine.name
@@ -289,7 +290,7 @@ export default function App() {
                 <button key={c} aria-pressed={c === coin} onClick={() => setCoin(c)}
                   className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors", NOUSD.has(c) && "border-dashed",
                     c === coin ? "border-[var(--foreground)] bg-[var(--foreground)] font-semibold text-[var(--background)]" : "border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--foreground)]")}>
-                  {c === "TOTAL" ? <Coins className="size-[18px]" /> : <CoinIc c={c} cls="size-[18px]" />}{c === "TOTAL" ? "Todas (total USD)" : c}
+                  {c === "TOTAL" ? <Coins className="size-[18px]" /> : <CoinIc c={c} cls="size-[18px]" />}{c === "TOTAL" ? "Mejor moneda (USD)" : c}
                 </button>
               ))}
             </div>
@@ -307,13 +308,13 @@ export default function App() {
 
           <div className="mb-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <Section icon={<ChartColumn className={ic} />} title={`Ganancia por ${per} en cada liga`}
-              sub={`${coin === "TOTAL" ? "Suma de todas las monedas" : coin}. Cada barra es una liga, de menos a más. Pasa el cursor para ver su detalle.`}>
+              sub={`${coin === "TOTAL" ? "Mejor moneda de cada liga" : coin}. Cada barra es una liga, de menos a más. Pasa el cursor para ver su detalle.`}>
               <BarChart
                 data={rows.map((r) => ({ key: r.l.name, label: r.l.name + (r.l.name === mine.name ? " (tu liga)" : ""), axisLabel: short(r.l.name) + (r.l.name.split(" ")[1] ? " " + r.l.name.split(" ")[1] : ""), value: r.o.v }))}
                 label={`Ganancia por ${per}`} period={`${rows.length} ligas, de menos a más`} averageLabel="Media de las ligas" valueLabel="Ganancia" categoryLabel="Liga"
                 height={340} formatValue={fmtV} unit={A.best?.o.usd ? "" : ` ${coin}`} />
             </Section>
-            <Section icon={<ChartPie className={ic} />} title={`De dónde sale en ${mine.name}`} sub={`Reparto de ${usd(M.total(mine.name, o)! * p)} por ${per} entre las monedas.`}>
+            <Section icon={<ChartPie className={ic} />} title={`De dónde sale en ${mine.name}`} sub={`Lo que ganarías por ${per} poniendo todo tu poder en cada moneda (no se pueden sumar).`}>
               <div className="mx-auto w-full max-w-[340px]">
                 <DonutChart data={donutFor(mine.name)} label="Ganancia por moneda en tu liga" totalLabel={`Total por ${per}`} formatValue={(v) => usd(v)} size={190} thickness={22} legendAction="select" groupBelow={0} maxSegments={12} />
               </div>
@@ -345,12 +346,12 @@ export default function App() {
             <p className="mt-4 max-w-[80ch] text-[13px] text-[var(--text-secondary)]">
               {miss ? `${miss} ligas no reparten ${coin} y no aparecen. ` : ""}
               Las barras atenuadas son ligas que ahora no puedes usar: las superiores piden más poder de liga y a las inferiores no se vuelve.
-              {coin === "TOTAL" ? " El total suma todas las monedas con precio y asume tu potencia completa en cada una, como la calculadora de referencia." : " Tu cuota está limitada al 100 % de la red."}
+              {coin === "TOTAL" ? " “Mejor moneda” es lo que ganas poniendo todo tu poder en la moneda que más paga de cada liga. Repartir el poder entre varias da la media, no la suma." : " Tu cuota está limitada al 100 % de la red."}
             </p>
             <div className="mt-3"><Switch label="Mostrar también ligas inferiores" checked={showLow} onCheckedChange={setShowLow} /></div>
           </Section>
 
-          <Section className="mb-5" icon={<ChartLine className={ic} />} title="Cómo ha cambiado" sub={`${coin === "TOTAL" ? "Suma de monedas" : coin} en ${mine.name} entre las fotos guardadas. Se añade una cada día.`}>
+          <Section className="mb-5" icon={<ChartLine className={ic} />} title="Cómo ha cambiado" sub={`${coin === "TOTAL" ? "Mejor moneda" : coin} en ${mine.name} entre las fotos guardadas. Se añade una cada día.`}>
             <LineChart data={lineData(A.mineSeries)} series={[{ key: "v", label: mine.name }]} label={`${mine.name} por ${per}`} height={210} legend={false} categoryLabel="Foto"
               formatValue={(v) => fmtV(v)} formatTick={(v) => (A.best?.o.usd ? "$" + Math.round(v).toLocaleString("es-ES") : num(v))} />
           </Section>
@@ -370,8 +371,8 @@ export default function App() {
             {B.withdrawable
               ? <Kpi title="Retiro más rápido" icon={<Wallet className="size-5 text-[var(--text-secondary)]" />} value={<span className="inline-flex items-center gap-2"><CoinIc c={B.withdrawable.c} cls="size-6" />{B.withdrawable.c}</span>} sub={`${wdText(B.withdrawable.x.wdDays)} hasta el mínimo de retiro`} data={B.coinSeries(B.withdrawable.c)} labels={SNAPS.map((s) => s.axis)} change={trend(B.coinSeries(B.withdrawable.c))} />
               : <Kpi title="Retiro más rápido" icon={<Wallet className="size-5 text-[var(--text-secondary)]" />} value="—" sub="Ninguna moneda retirable" />}
-            <Kpi title={`Suma de todas · ${league}`} icon={<LeagueIc n={league} cls="size-5" />} value={<AnimatedCounter value={B.tot * p} prefix="$" decimals={B.tot * p >= 1000 ? 0 : 2} locale="es-ES" />}
-              sub={`por ${per}, con potencia completa en cada moneda`} data={B.totSeries} labels={SNAPS.map((s) => s.axis)} change={trend(B.totSeries)} />
+            <Kpi title={`Repartiendo entre todas · ${league}`} icon={<LeagueIc n={league} cls="size-5" />} value={<AnimatedCounter value={B.mean * p} prefix="$" decimals={B.mean * p >= 1000 ? 0 : 2} locale="es-ES" />}
+              sub={`por ${per}, con tu poder a partes iguales entre las monedas`} data={B.meanSeries} labels={SNAPS.map((s) => s.axis)} change={trend(B.meanSeries)} />
           </div>
 
           <div className="mb-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -381,7 +382,7 @@ export default function App() {
                 label={`Ganancia por ${per}`} period={`${B.priced.length} monedas con precio`} averageLabel="Media de las monedas" valueLabel="Ganancia" categoryLabel="Moneda"
                 height={340} formatValue={(v) => usd(v)} />
             </Section>
-            <Section icon={<ChartPie className={ic} />} title="Reparto por moneda" sub="Qué parte del total sale de cada moneda.">
+            <Section icon={<ChartPie className={ic} />} title="Reparto por moneda" sub={`Lo que ganarías por ${per} con todo tu poder en cada moneda.`}>
               <div className="mx-auto w-full max-w-[340px]">
                 <DonutChart data={donutFor(league)} label="Ganancia por moneda" totalLabel={`Total por ${per}`} formatValue={(v) => usd(v)} size={190} thickness={22} legendAction="select" groupBelow={0} maxSegments={12} />
               </div>
@@ -407,7 +408,7 @@ export default function App() {
             {B.internal.length > 0 && <p className="mt-4 text-[13px] text-[var(--text-secondary)]">{B.internal.map((r) => r.c).join(", ")}: moneda{B.internal.length > 1 ? "s" : ""} interna{B.internal.length > 1 ? "s" : ""} del juego, sin precio de mercado ni retiro; van solo en la tabla.</p>}
           </Section>
 
-          <Section className="mb-5" icon={<ChartLine className={ic} />} title="Cómo ha cambiado" sub={`Suma de todas las monedas en ${league} entre las fotos guardadas.`}>
+          <Section className="mb-5" icon={<ChartLine className={ic} />} title="Cómo ha cambiado" sub={`Mejor moneda en ${league} entre las fotos guardadas.`}>
             <LineChart data={lineData(B.totSeries)} series={[{ key: "v", label: league }]} label={`${league} por ${per}`} height={210} legend={false} categoryLabel="Foto"
               formatValue={(v) => usd(v)} formatTick={(v) => "$" + Math.round(v).toLocaleString("es-ES")} />
           </Section>
@@ -436,6 +437,7 @@ export default function App() {
           {[
             ["Poder de liga", "Lo que suman tus mineros y tus juegos. Decide en qué liga estás y qué liga puedes alcanzar."],
             ["Potencia máx. de cada liga / la mía", "“Máx.” calcula cada liga como si la tuvieras llena (su tope de Eh/s; Legend usa su mínimo). “La mía” usa tu potencia total en todas."],
+            ["Mejor moneda / repartir", "No puedes minar todas las monedas con todo tu poder a la vez. “Mejor moneda” = todo tu poder en la que más paga. Repartirlo a partes iguales entre N monedas da la media de ellas (≈ lo que ves en la tarjeta “Repartiendo”)."],
             ["Tu cuota de red", "La parte que tu potencia representa del total de la red en esa liga y moneda (máximo 100 %). Más cuota, más recompensa."],
             ["Retiro mínimo", "Cantidad que necesitas acumular de una moneda para poder retirarla. “Hasta el retiro” es el tiempo estimado en llegar."],
             ["Foto anterior (contorno discontinuo)", "Compara con una captura guardada antes. Las “reconstruidas” solo conocen las recompensas por bloque; red, duraciones y precios son los actuales."],

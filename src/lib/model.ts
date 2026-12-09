@@ -54,13 +54,18 @@ export function makeModel(D: RcData) {
     const wd = D.withdraw[c];
     return { r, share, day, usd: price ? day * price : null, wd, wdDays: wd && day > 0 ? wd / day : null };
   }
+  // USD/día de cada moneda con precio si pones TODO tu poder en ella (no se pueden minar todas a la vez)
+  const usdList = (L: string, o: Opts, src: Snapshot) =>
+    Object.keys(src.rewards[L] ?? {}).map((c) => calc(L, c, o, src)?.usd).filter((u): u is number => u != null);
+  // total = lo que ganas minando solo la mejor moneda de la liga
   function total(L: string, o: Opts, src: Snapshot = D) {
-    let t = 0, k = 0;
-    for (const c in src.rewards[L]) {
-      const x = calc(L, c, o, src);
-      if (x && x.usd != null) { t += x.usd; k++; }
-    }
-    return k ? t : null;
+    const u = usdList(L, o, src);
+    return u.length ? Math.max(...u) : null;
+  }
+  // media = lo que ganas repartiendo el poder a partes iguales entre todas las monedas con precio
+  function mean(L: string, o: Opts, src: Snapshot = D) {
+    const u = usdList(L, o, src);
+    return u.length ? u.reduce((a, b) => a + b, 0) / u.length : null;
   }
   const myLeague = (lpower: number) => {
     const g = lpower * 1e9;
@@ -77,7 +82,7 @@ export function makeModel(D: RcData) {
     for (const L in D.rewards) for (const c in D.rewards[L]) s.add(c);
     return COIN_ORDER.filter((c) => s.has(c));
   })();
-  return { D, LEAGUES, HIST, coins, powerEh, calc, total, myLeague, value };
+  return { D, LEAGUES, HIST, coins, powerEh, calc, total, mean, myLeague, value };
 }
 
 // ---------- formato ----------

@@ -14,3 +14,14 @@ test("Gold II BTC a 22.201 Eh/s ≈ $16.33/mes (verificado a mano)", () => {
 });
 test("mi liga con 5.0002 Eh/s es Gold II", () => assert.equal(M.myLeague(5.0002).name, "GOLD II"));
 test("historial: cada foto tiene rewards", () => assert.ok(M.HIST.every((h) => h.rewards)));
+
+test("total = mejor moneda (no la suma) y la media nunca la supera", () => {
+  const o = { mode: "max", power: 0, p: 30 };
+  const best = M.total("GOLD II", o);
+  const mean = M.mean("GOLD II", o);
+  const coins = Object.keys(win.RC_DATA.rewards["GOLD II"]);
+  const each = coins.map((c) => M.calc("GOLD II", c, o)?.usd).filter((u) => u != null);
+  assert.equal(best, Math.max(...each));
+  assert.ok(mean <= best && mean > 0);
+  assert.ok(best < each.reduce((a, b) => a + b, 0), "la suma de todas sería irreal");
+});
