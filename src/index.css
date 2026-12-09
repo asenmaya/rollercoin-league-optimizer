@@ -10,3 +10,16 @@ body {
   font-variant-numeric: tabular-nums;
   overflow-x: hidden;
 }
+
+/* Tema: negro puro, blanco y un solo acento azul (el acento viene de data-accent="blue"). */
+:root[data-theme="dark"] {
+  --background: #000;
+  --surface: oklch(14.5% 0 0);
+  --surface-raised: oklch(18% 0 0);
+  --surface-muted: oklch(20% 0 0);
+  --border: oklch(26% 0 0);
+  --border-subtle: oklch(20% 0 0);
+  --border-strong: oklch(42% 0 0);
+  --text-secondary: oklch(78% 0 0);
+  --text-muted: oklch(62% 0 0);
+}
