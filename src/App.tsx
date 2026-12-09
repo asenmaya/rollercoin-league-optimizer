@@ -12,12 +12,15 @@ import { DonutChart } from "@/components/arc/donut-chart/donut-chart";
 import { Sparkline } from "@/components/arc/sparkline/sparkline";
 import { SortableDataTable, type DataColumn } from "@/components/arc/sortable-data-table/sortable-data-table";
 import { CommandPalette, type CommandItem } from "@/components/arc/command-palette/command-palette";
+import { BookOpen, ChartColumn, ChartLine, ChartPie, Clock, Coins, Database, Gauge, History, Info, Layers, ListOrdered, Search, SlidersHorizontal, Sparkles, Table2, TrendingUp, Trophy, Wallet, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { deltaPct, fmt, makeModel, NOUSD, num, stamp, usd, wdText, type League, type RcData, type Snapshot, type Val } from "@/lib/model";
 
 const D = (window as unknown as { RC_DATA: RcData }).RC_DATA;
 const M = makeModel(D);
 const PERIOD: Record<string, string> = { "1": "día", "7": "semana", "30": "mes" };
+// potencia con la unidad que toca (los topes de las ligas altas son enormes en Eh/s)
+const pw = (eh: number) => (eh >= 1e6 ? `${num(eh / 1e6)} Yh/s` : eh >= 1e3 ? `${num(eh / 1e3)} Zh/s` : `${num(eh)} Eh/s`);
 const pct = (x: number) => (x * 100).toFixed(3).replace(".", ",");
 const short = (n: string) => n.slice(0, 3);
 const COIN_COLOR: Record<string, string> = { BTC: "#f7931a", ETH: "#627eea", LTC: "#5b86c9", DOGE: "#d9b93c", SOL: "#9945ff", XRP: "#8a94a6", BNB: "#f0b90b", TRX: "#ef4444", POL: "#8247e5", ALGO: "#2dd4bf", USDT: "#26a17b" };
@@ -60,7 +63,7 @@ function Kpi({ title, icon, value, sub, data, labels, change, tone, spark }: {
       <div className="text-[12.5px] text-[var(--text-muted)]">{sub}</div>
       {data && data.length > 1 && (
         <div className="mt-2 -mb-1">
-          <Sparkline data={data} labels={labels} label={title} change={change} tone={tone ?? "accent"} width={240} height={44} formatValue={spark ?? ((v) => usd(v))} />
+          <Sparkline data={data} labels={labels} label="Evolución" change={change} tone={tone ?? "accent"} width={240} height={44} formatValue={spark ?? ((v) => usd(v))} />
         </div>
       )}
     </div>
@@ -116,11 +119,12 @@ export default function App() {
   const refLabel = R ? (R.label ?? stamp(R.asOf!)) : "";
   const mineIdx = M.LEAGUES.indexOf(mine);
 
-  const cmpOptions = [{ value: "-1", label: "Sin comparar" }, ...M.HIST.map((h, i) => ({ value: String(i), label: h.label ?? stamp(h.asOf!) }))];
+  const histIc = <History className="size-4 text-[var(--text-secondary)]" />;
+  const cmpOptions = [{ value: "-1", label: "Sin comparar", icon: histIc }, ...M.HIST.map((h, i) => ({ value: String(i), label: h.label ?? stamp(h.asOf!), icon: histIc }))];
   const cmpNote = R && (
     <p className="mb-3 text-[12.5px] text-[var(--text-secondary)]">
       <span className="mr-1.5 inline-block h-2.5 w-[22px] border border-dashed border-[var(--foreground)]/60 align-[-1px]" />
-      Barra fantasma: {refLabel}.{R.partial ? " Reconstruida: solo cambian las recompensas por bloque; red, duraciones y precios son los actuales." : ""}
+      Foto anterior: {refLabel}.{R.partial ? " Reconstruida: solo cambian las recompensas por bloque; red, duraciones y precios son los actuales." : ""}
     </p>
   );
 
@@ -182,102 +186,146 @@ export default function App() {
   ]);
 
   const paletteItems: CommandItem[] = [
-    { id: "view:coin", label: "Una moneda, todas las ligas", group: "Vistas" },
-    { id: "view:league", label: "Una liga, todas las monedas", group: "Vistas" },
-    ...["TOTAL", ...M.coins].map((c) => ({ id: `coin:${c}`, label: c === "TOTAL" ? "Total USD" : c, description: "Comparar en todas las ligas", group: "Monedas", keywords: [c], icon: <CoinIc c={c} cls="size-[18px]" /> })),
+    { id: "view:coin", label: "Comparar ligas", description: "¿Qué liga me conviene?", group: "Vistas", icon: <Trophy className="size-[18px]" /> },
+    { id: "view:league", label: "Ver una liga", description: "¿Qué moneda rinde más en ella?", group: "Vistas", icon: <Layers className="size-[18px]" /> },
+    ...["TOTAL", ...M.coins].map((c) => ({ id: `coin:${c}`, label: c === "TOTAL" ? "Total USD" : c, description: "Compararla en todas las ligas", group: "Monedas", keywords: [c], icon: c === "TOTAL" ? <Coins className="size-[18px]" /> : <CoinIc c={c} cls="size-[18px]" /> })),
     ...M.LEAGUES.map((l) => ({ id: `league:${l.name}`, label: l.name, description: "Ver todas sus monedas", group: "Ligas", icon: <LeagueIc n={l.name} cls="size-[18px]" /> })),
   ];
 
+  // veredicto en una frase: total de todas las monedas en tu liga y en la mejor que puedes alcanzar
+  const V = (() => {
+    const t = M.LEAGUES.map((l, i) => ({ l, i, v: M.value(l.name, "TOTAL", o)?.v })).filter((r): r is { l: League; i: number; v: number } => r.v != null && r.i >= mineIdx);
+    const mineT = t.find((r) => r.l.name === mine.name);
+    const bestT = t.reduce((a, b) => (b.v > a.v ? b : a), t[0]);
+    return { mineT, bestT };
+  })();
+  const ic = "size-[18px] text-[var(--text-secondary)]";
+  const tabLbl = (icon: ReactNode, text: string) => <span className="inline-flex items-center gap-2">{icon}{text}</span>;
+
   return (
     <div className="mx-auto max-w-[1200px] px-4 pb-16 sm:px-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-6 pt-9">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b border-[var(--border)] pb-6 pt-9">
         <div>
           <h1 className="text-[clamp(26px,4vw,38px)] font-semibold leading-tight tracking-tight">RollerCoin <span className="text-[var(--text-muted)]">·</span> Optimizador de ligas</h1>
-          <p className="mt-2 max-w-[62ch] text-[var(--text-secondary)]">Qué moneda paga más en cada liga con tu poder de minado, y cuánto tardas en llegar al retiro mínimo.</p>
+          <p className="mt-2 max-w-[60ch] text-[var(--text-secondary)]">Descubre qué liga y qué moneda te pagan más con tu poder de minado, y cuánto tardas en llegar al retiro mínimo.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button onClick={() => setPal(true)} className="flex h-9 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text-secondary)] transition-colors hover:text-[var(--foreground)]">
-            Buscar moneda o liga <kbd className="rounded border border-[var(--border)] px-1.5 text-xs text-[var(--text-muted)]">Ctrl K</kbd>
+            <Search className="size-4" /> Buscar moneda o liga <kbd className="rounded border border-[var(--border)] px-1.5 text-xs text-[var(--text-muted)]">Ctrl K</kbd>
           </button>
-          <Badge tone="success" dot pill>Datos del {stamp(D.asOf)}</Badge>
+          <Tooltip content="Foto diaria de la calculadora de minaryganar.com: no se actualiza en tiempo real.">
+            <span><Badge tone="success" dot pill icon={<Database className="size-3" />}>Datos del {stamp(D.asOf)}</Badge></span>
+          </Tooltip>
         </div>
       </header>
 
-      <section className={cn(card, "mt-6 grid grid-cols-1 items-start gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3")}>
-        <label className="flex flex-col gap-1.5"><span className={lbl}>Poder de minado total (Eh/s)</span>
-          <input className={numInput} type="number" min={0} step="any" inputMode="decimal" value={power} disabled={mode === "max"} onChange={(e) => setPower(Math.max(0, +e.target.value || 0))} />
-        </label>
-        <label className="flex flex-col gap-1.5"><span className={lbl}>Poder de liga: mineros + juegos (Eh/s)</span>
-          <input className={numInput} type="number" min={0} step="any" inputMode="decimal" value={lpower} onChange={(e) => setLpower(Math.max(0, +e.target.value || 0))} />
-        </label>
-        <div className="flex flex-col gap-1.5">
-          <div className={lbl}>Tu liga</div>
-          <div className="flex h-10 items-center gap-3"><LeagueIc n={mine.name} cls="size-10 [image-rendering:pixelated]" />
-            <div className="font-semibold leading-tight">{mine.name}<small className="block text-xs font-normal text-[var(--text-muted)]">{(mine.min / 1e9).toLocaleString("es-ES")} – {mine.max == null ? "∞" : (mine.max / 1e9).toLocaleString("es-ES")} Eh/s</small></div></div>
-        </div>
-        <div className="flex flex-col items-start gap-1.5">
-          <div className={lbl}>Potencia con la que se calcula</div>
-          <SegmentedControl label="Potencia" value={mode} onValueChange={(v) => setMode(v as "max" | "mine")} options={[{ value: "max", label: "Máx. de cada liga" }, { value: "mine", label: "La mía" }]} />
-        </div>
-        <div className="flex flex-col items-start gap-1.5">
-          <div className={lbl}>Periodo</div>
-          <SegmentedControl label="Periodo" value={String(p)} onValueChange={(v) => setP(+v)} options={[{ value: "1", label: "Día" }, { value: "7", label: "Semana" }, { value: "30", label: "Mes" }]} />
-        </div>
-        <Select label="Historial (barras fantasma)" value={String(cmp)} onValueChange={(v) => setCmp(+v)} options={cmpOptions} />
-      </section>
+      {V.mineT && (
+        <section className={cn(card, "mt-6 flex flex-col gap-3 border-[var(--accent)]/40 sm:flex-row sm:items-center sm:gap-6")}>
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-subtle)] text-[var(--accent)]"><Sparkles className="size-5" /></div>
+          <div className="min-w-0 text-[15px] leading-relaxed">
+            <p>
+              Con un poder de liga de <b>{num(lpower)} Eh/s</b> estás en <span className="inline-flex items-center gap-1.5 align-middle font-semibold"><LeagueIc n={mine.name} cls="size-5" />{mine.name}</span> y ganarías unos <b className="text-[var(--accent)]">{usd(V.mineT.v)}</b> por {per}
+              <span className="text-[var(--text-secondary)]"> sumando todas las monedas{mode === "max" ? ", con la potencia máxima de la liga" : ""}.</span>
+            </p>
+            <p className="text-[var(--text-secondary)]">
+              {V.bestT.l.name === mine.name
+                ? "Ya estás en la liga que más paga de las que puedes alcanzar."
+                : <>La que más paga de las alcanzables es <span className="inline-flex items-center gap-1.5 align-middle font-semibold text-[var(--foreground)]"><LeagueIc n={V.bestT.l.name} cls="size-5" />{V.bestT.l.name}</span>: ×{(V.bestT.v / V.mineT.v).toFixed(V.bestT.v / V.mineT.v >= 10 ? 0 : 1).replace(".", ",")} más, pero exige ≥ {pw(V.bestT.l.min / 1e9)} de poder de liga.</>}
+            </p>
+          </div>
+        </section>
+      )}
 
-      <Tabs value={tab} onValueChange={setTab} className="mt-6">
+      <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <Section icon={<span className="flex size-6 items-center justify-center rounded-full bg-[var(--foreground)] text-xs font-bold text-[var(--background)]">1</span>} title="Tus datos" sub="Cámbialos por los tuyos: todo se recalcula al momento.">
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5"><span className={cn(lbl, "flex items-center gap-2")}><Gauge className={ic} />Poder de liga (Eh/s)</span>
+              <input className={numInput} type="number" min={0} step="any" inputMode="decimal" value={lpower} onChange={(e) => setLpower(Math.max(0, +e.target.value || 0))} />
+              <span className="text-xs text-[var(--text-muted)]">Mineros + juegos. Decide en qué liga estás.</span>
+            </label>
+            <label className="flex flex-col gap-1.5"><span className={cn(lbl, "flex items-center gap-2")}><Zap className={ic} />Poder de minado total (Eh/s)</span>
+              <input className={numInput} type="number" min={0} step="any" inputMode="decimal" value={power} disabled={mode === "max"} onChange={(e) => setPower(Math.max(0, +e.target.value || 0))} />
+              <span className="text-xs text-[var(--text-muted)]">{mode === "max" ? "Solo se usa con “La mía”." : "Con él se calcula tu cuota de la red."}</span>
+            </label>
+          </div>
+          <div className="mt-4 flex items-center gap-3 rounded-xl bg-[var(--surface-muted)] px-3 py-2.5">
+            <LeagueIc n={mine.name} cls="size-10 [image-rendering:pixelated]" />
+            <div className="leading-tight"><div className="text-xs text-[var(--text-muted)]">Tu liga</div><div className="font-semibold">{mine.name}</div>
+              <div className="text-xs text-[var(--text-muted)]">{pw(mine.min / 1e9)} – {mine.max == null ? "∞" : pw(mine.max / 1e9)}</div></div>
+          </div>
+        </Section>
+
+        <Section icon={<span className="flex size-6 items-center justify-center rounded-full bg-[var(--foreground)] text-xs font-bold text-[var(--background)]">2</span>} title="Cómo calcular" sub="Elige con qué potencia y en qué periodo quieres ver las ganancias.">
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+            <div className="flex flex-col items-start gap-1.5">
+              <div className={cn(lbl, "flex items-center gap-2")}><SlidersHorizontal className={ic} />Potencia</div>
+              <SegmentedControl label="Potencia" value={mode} onValueChange={(v) => setMode(v as "max" | "mine")} options={[{ value: "max", label: "Máx. de cada liga" }, { value: "mine", label: "La mía" }]} />
+              <span className="text-xs text-[var(--text-muted)]">{mode === "max" ? "Cada liga con su potencia máxima: lo que ganarías al llenarla." : "Tu potencia total en todas las ligas."}</span>
+            </div>
+            <div className="flex flex-col items-start gap-1.5">
+              <div className={cn(lbl, "flex items-center gap-2")}><Clock className={ic} />Periodo</div>
+              <SegmentedControl label="Periodo" value={String(p)} onValueChange={(v) => setP(+v)} options={[{ value: "1", label: "Día" }, { value: "7", label: "Semana" }, { value: "30", label: "Mes" }]} />
+              <span className="text-xs text-[var(--text-muted)]">Todas las cifras se muestran por {per}.</span>
+            </div>
+          </div>
+          <div className="mt-4">
+            <Select label="Comparar con una foto anterior" value={String(cmp)} onValueChange={(v) => setCmp(+v)} options={cmpOptions} />
+          </div>
+        </Section>
+      </div>
+
+      <Tabs value={tab} onValueChange={setTab} className="mt-8">
         <TabsList>
-          <TabsTrigger value="coin">Una moneda, todas las ligas</TabsTrigger>
-          <TabsTrigger value="league">Una liga, todas las monedas</TabsTrigger>
+          <TabsTrigger value="coin">{tabLbl(<Trophy className="size-4" />, "Comparar ligas")}</TabsTrigger>
+          <TabsTrigger value="league">{tabLbl(<Layers className="size-4" />, "Ver una liga")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="coin" className="pt-5">
-          <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Moneda">
-            {["TOTAL", ...M.coins].map((c) => (
-              <button key={c} aria-pressed={c === coin} onClick={() => setCoin(c)}
-                className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors", NOUSD.has(c) && "border-dashed",
-                  c === coin ? "border-[var(--foreground)] bg-[var(--foreground)] font-semibold text-[var(--background)]" : "border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--foreground)]")}>
-                <CoinIc c={c} cls="size-[18px]" />{c === "TOTAL" ? "Total USD" : c}
-              </button>
-            ))}
+          <p className="mb-4 flex items-center gap-2 text-[var(--text-secondary)]"><Info className="size-4 shrink-0" />¿Qué liga me conviene? Elige una moneda y mira cuánto pagaría en cada liga.</p>
+          <div className="mb-5">
+            <div className={cn(lbl, "mb-2 flex items-center gap-2")}><Coins className={ic} />Moneda a comparar</div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Moneda">
+              {["TOTAL", ...M.coins].map((c) => (
+                <button key={c} aria-pressed={c === coin} onClick={() => setCoin(c)}
+                  className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors", NOUSD.has(c) && "border-dashed",
+                    c === coin ? "border-[var(--foreground)] bg-[var(--foreground)] font-semibold text-[var(--background)]" : "border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--foreground)]")}>
+                  {c === "TOTAL" ? <Coins className="size-[18px]" /> : <CoinIc c={c} cls="size-[18px]" />}{c === "TOTAL" ? "Todas (total USD)" : c}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-3">
             {mineRow
               ? <Kpi title={`Tu liga · ${mine.name}`} icon={<LeagueIc n={mine.name} cls="size-5" />} value={<Money o={mineRow.o} coin={coin} />} sub={`por ${per}`} data={A.mineSeries} labels={SNAPS.map((s) => s.axis)} change={trend(A.mineSeries)} />
-              : <Kpi title={`Tu liga · ${mine.name}`} value="—" sub="no paga esta moneda" />}
+              : <Kpi title={`Tu liga · ${mine.name}`} icon={<LeagueIc n={mine.name} cls="size-5" />} value="—" sub="Tu liga no reparte esta moneda" />}
             <Kpi title={`Mejor liga · ${best.l.name}`} icon={<LeagueIc n={best.l.name} cls="size-5" />} value={<Money o={best.o} coin={coin} />} sub={`por ${per}`} data={A.bestSeries} labels={SNAPS.map((s) => s.axis)} change={trend(A.bestSeries)} />
-            <Kpi title="Mejor liga vs la tuya" value={<span className="text-[var(--success)]">×{x >= 10 ? x.toFixed(0) : x.toFixed(1).replace(".", ",")}</span>}
-              sub={best.l.name === mine.name ? "ya estás en la mejor" : mode === "max" ? "cada liga al máximo de su potencia" : "si tuvieras la misma potencia en ella"} />
+            <Kpi title="Mejor liga frente a la tuya" icon={<TrendingUp className="size-5 text-[var(--text-secondary)]" />} value={<span className="text-[var(--success)]">×{x >= 10 ? x.toFixed(0) : x.toFixed(1).replace(".", ",")}</span>}
+              sub={best.l.name === mine.name ? "Ya estás en la mejor" : mode === "max" ? "Cada liga con su potencia máxima" : "Con la misma potencia en ella"}
+              data={A.ratio} labels={SNAPS.map((s) => s.axis)} spark={(v) => "×" + v.toFixed(1).replace(".", ",")} />
           </div>
 
           <div className="mb-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <Section icon={<CoinIc c={coin} />} title={`${coin === "TOTAL" ? "Todas las monedas" : coin}: ganancia por ${per} en cada liga`}
-              sub={`${mode === "max" ? "Potencia máxima de cada liga (Legend: su mínimo). " : `Con ${power.toLocaleString("es-ES")} Eh/s en todas. `}Pasa el cursor por las barras para ver cada liga.`}>
+            <Section icon={<ChartColumn className={ic} />} title={`Ganancia por ${per} en cada liga`}
+              sub={`${coin === "TOTAL" ? "Suma de todas las monedas" : coin}. Cada barra es una liga, de menos a más. Pasa el cursor para ver su detalle.`}>
               <BarChart
                 data={rows.map((r) => ({ key: r.l.name, label: r.l.name + (r.l.name === mine.name ? " (tu liga)" : ""), axisLabel: short(r.l.name) + (r.l.name.split(" ")[1] ? " " + r.l.name.split(" ")[1] : ""), value: r.o.v }))}
                 label={`Ganancia por ${per}`} period={`${rows.length} ligas, de menos a más`} averageLabel="Media de las ligas" valueLabel="Ganancia" categoryLabel="Liga"
-                height={290} formatValue={fmtV} unit={A.best?.o.usd ? "" : ` ${coin}`} />
+                height={340} formatValue={fmtV} unit={A.best?.o.usd ? "" : ` ${coin}`} />
             </Section>
-            <Section title={`Tu liga por moneda (${mine.name})`} sub={`Reparto de ${usd(M.total(mine.name, o)! * p)} por ${per}.`}>
+            <Section icon={<ChartPie className={ic} />} title={`De dónde sale en ${mine.name}`} sub={`Reparto de ${usd(M.total(mine.name, o)! * p)} por ${per} entre las monedas.`}>
               <div className="mx-auto w-full max-w-[340px]">
                 <DonutChart data={donutFor(mine.name)} label="Ganancia por moneda en tu liga" totalLabel={`Total por ${per}`} formatValue={(v) => usd(v)} size={190} thickness={22} legendAction="select" groupBelow={0} maxSegments={12} />
               </div>
             </Section>
           </div>
 
-          <Section className="mb-5" title="Cómo ha cambiado" sub={`Evolución de ${coin === "TOTAL" ? "la suma de monedas" : coin} en tu liga (${mine.name}) entre fotos guardadas. Cada día se añade una.`}>
-            <LineChart data={lineData(A.mineSeries)} series={[{ key: "v", label: mine.name }]} label={`${mine.name} por ${per}`} height={210} legend={false} categoryLabel="Foto"
-              formatValue={(v) => fmtV(v)} formatTick={(v) => (A.best?.o.usd ? "$" + Math.round(v).toLocaleString("es-ES") : num(v))} />
-          </Section>
-
-          <Section title="Ranking detallado" sub={`${mode === "max" ? "Potencia máxima de cada liga. " : ""}Ordenadas de menos a más. ${best.o.usd ? "En USD." : "En unidades de moneda (sin precio)."}`}>
+          <Section className="mb-5" icon={<ListOrdered className={ic} />} title="Ranking con comparación" sub={`Una fila por liga. ${R ? "El contorno discontinuo marca el valor de la foto anterior elegida arriba." : "Elige una foto anterior en el paso 2 para ver cuánto ha cambiado."}`}>
             {cmpNote}
             <div className="grid gap-1.5">
               {rows.map((r) => {
                 const isMine = r.l.name === mine.name, below = M.LEAGUES.indexOf(r.l) < mineIdx, far = r.l.min > lpower * 1e9;
-                const reach = far ? `Requiere ≥ ${(r.l.min / 1e9).toLocaleString("es-ES")} Eh/s de liga` : below ? "Liga inferior a la tuya: no se puede volver a ella" : "Tu liga";
+                const reach = far ? `Requiere ≥ ${pw(r.l.min / 1e9)} de liga` : below ? "Liga inferior a la tuya: no se puede volver a ella" : "Tu liga";
                 const cx = coin === "TOTAL" ? null : M.calc(r.l.name, coin, o);
                 const tip = (
                   <div className="text-[13px] leading-snug"><b>{r.l.name}</b><div>{fmt(r.o, coin)} por {per}</div>
@@ -290,56 +338,57 @@ export default function App() {
                     cls={isMine ? "text-[var(--accent)] font-semibold" : far || below ? "text-[var(--text-muted)]" : "text-[var(--text-secondary)]"}
                     bar={isMine ? "bg-[var(--accent)]" : far || below ? "bg-[var(--foreground)]/15" : "bg-[var(--foreground)]/45"}
                     name={<><LeagueIc n={r.l.name} /><span>{r.l.name}</span></>}
-                    tags={isMine ? <Badge tone="warning" size="sm" pill>tú</Badge> : r === best ? <Badge tone="success" size="sm" pill>máx</Badge> : undefined} />
+                    tags={isMine ? <Badge tone="info" size="sm" pill>tú</Badge> : r === best ? <Badge tone="success" size="sm" pill>máx</Badge> : undefined} />
                 );
               })}
             </div>
             <p className="mt-4 max-w-[80ch] text-[13px] text-[var(--text-secondary)]">
               {miss ? `${miss} ligas no reparten ${coin} y no aparecen. ` : ""}
-              Atenuadas: ligas que no son la tuya (las superiores piden más potencia de liga; a las inferiores no se vuelve). «Mejor liga» solo cuenta la tuya y las superiores.{" "}
-              {coin === "TOTAL" ? "El total suma todas las monedas con precio y asume tu potencia completa en cada una, como la calculadora de referencia: compruébalo en tu cuenta." : "Tu cuota está limitada al 100 % de la red."}
+              Las barras atenuadas son ligas que ahora no puedes usar: las superiores piden más poder de liga y a las inferiores no se vuelve.
+              {coin === "TOTAL" ? " El total suma todas las monedas con precio y asume tu potencia completa en cada una, como la calculadora de referencia." : " Tu cuota está limitada al 100 % de la red."}
             </p>
             <div className="mt-3"><Switch label="Mostrar también ligas inferiores" checked={showLow} onCheckedChange={setShowLow} /></div>
           </Section>
 
-          <Section className="mt-5" title="Tabla" sub="Pulsa una cabecera para ordenar.">
+          <Section className="mb-5" icon={<ChartLine className={ic} />} title="Cómo ha cambiado" sub={`${coin === "TOTAL" ? "Suma de monedas" : coin} en ${mine.name} entre las fotos guardadas. Se añade una cada día.`}>
+            <LineChart data={lineData(A.mineSeries)} series={[{ key: "v", label: mine.name }]} label={`${mine.name} por ${per}`} height={210} legend={false} categoryLabel="Foto"
+              formatValue={(v) => fmtV(v)} formatTick={(v) => (A.best?.o.usd ? "$" + Math.round(v).toLocaleString("es-ES") : num(v))} />
+          </Section>
+
+          <Section icon={<Table2 className={ic} />} title="Tabla de datos" sub="Pulsa una cabecera para ordenar.">
             <div className="max-h-[460px] overflow-auto rounded-lg"><SortableDataTable rows={coinRows} columns={coinCols} rowKey="liga" caption="Ganancia por liga" defaultSort={{ key: "mes", direction: "desc" }} itemName={{ one: "liga", other: "ligas" }} /></div>
           </Section>
         </TabsContent>
 
         <TabsContent value="league" className="pt-5">
-          <div className="mb-5 max-w-[300px]">
-            <Select label="Liga" value={league} onValueChange={setLeague} options={M.LEAGUES.map((l) => ({ value: l.name, label: l.name }))} />
+          <p className="mb-4 flex items-center gap-2 text-[var(--text-secondary)]"><Info className="size-4 shrink-0" />¿Qué moneda rinde más en una liga y cuánto tardo en poder retirar? Elige la liga.</p>
+          <div className="mb-5 max-w-[320px]">
+            <Select label="Liga" value={league} onValueChange={setLeague} options={M.LEAGUES.map((l) => ({ value: l.name, label: l.name, icon: <LeagueIc n={l.name} cls="size-5" /> }))} />
           </div>
           <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-3">
             <Kpi title="Moneda que más paga" icon={<CoinIc c={B.best.c} cls="size-5" />} value={B.best.c} sub={`${usd(B.best.x.usd! * p)} por ${per}`} data={B.coinSeries(B.best.c)} labels={SNAPS.map((s) => s.axis)} change={trend(B.coinSeries(B.best.c))} />
             {B.withdrawable
-              ? <Kpi title="Retiro más rápido" icon={<CoinIc c={B.withdrawable.c} cls="size-5" />} value={B.withdrawable.c} sub={`${wdText(B.withdrawable.x.wdDays)} hasta el mínimo`} data={B.coinSeries(B.withdrawable.c)} labels={SNAPS.map((s) => s.axis)} change={trend(B.coinSeries(B.withdrawable.c))} />
-              : <Kpi title="Retiro más rápido" value="—" sub="ninguna moneda retirable" />}
+              ? <Kpi title="Retiro más rápido" icon={<Wallet className="size-5 text-[var(--text-secondary)]" />} value={<span className="inline-flex items-center gap-2"><CoinIc c={B.withdrawable.c} cls="size-6" />{B.withdrawable.c}</span>} sub={`${wdText(B.withdrawable.x.wdDays)} hasta el mínimo de retiro`} data={B.coinSeries(B.withdrawable.c)} labels={SNAPS.map((s) => s.axis)} change={trend(B.coinSeries(B.withdrawable.c))} />
+              : <Kpi title="Retiro más rápido" icon={<Wallet className="size-5 text-[var(--text-secondary)]" />} value="—" sub="Ninguna moneda retirable" />}
             <Kpi title={`Suma de todas · ${league}`} icon={<LeagueIc n={league} cls="size-5" />} value={<AnimatedCounter value={B.tot * p} prefix="$" decimals={B.tot * p >= 1000 ? 0 : 2} locale="es-ES" />}
-              sub={`por ${per}, potencia completa en cada una`} data={B.totSeries} labels={SNAPS.map((s) => s.axis)} change={trend(B.totSeries)} />
+              sub={`por ${per}, con potencia completa en cada moneda`} data={B.totSeries} labels={SNAPS.map((s) => s.axis)} change={trend(B.totSeries)} />
           </div>
 
           <div className="mb-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <Section title={`${league}: qué moneda paga más por ${per}`}
-              sub={`Con ${num(M.powerEh(league, o))} Eh/s${mode === "max" ? " (máximo de la liga)" : ""}${league === mine.name ? ", tu liga" : ""}. Ordenadas de menos a más, en USD.`}>
+            <Section icon={<ChartColumn className={ic} />} title={`Qué moneda paga más por ${per}`}
+              sub={`Con ${num(M.powerEh(league, o))} Eh/s${mode === "max" ? " (máximo de la liga)" : ""}${league === mine.name ? ", tu liga" : ""}. Cada barra es una moneda, de menos a más, en USD.`}>
               <BarChart data={B.priced.map((r) => ({ key: r.c, label: r.c, axisLabel: r.c, value: r.x.usd! * p }))}
                 label={`Ganancia por ${per}`} period={`${B.priced.length} monedas con precio`} averageLabel="Media de las monedas" valueLabel="Ganancia" categoryLabel="Moneda"
-                height={290} formatValue={(v) => usd(v)} />
+                height={340} formatValue={(v) => usd(v)} />
             </Section>
-            <Section title="Reparto por moneda" sub={`Qué parte del total sale de cada moneda.`}>
+            <Section icon={<ChartPie className={ic} />} title="Reparto por moneda" sub="Qué parte del total sale de cada moneda.">
               <div className="mx-auto w-full max-w-[340px]">
                 <DonutChart data={donutFor(league)} label="Ganancia por moneda" totalLabel={`Total por ${per}`} formatValue={(v) => usd(v)} size={190} thickness={22} legendAction="select" groupBelow={0} maxSegments={12} />
               </div>
             </Section>
           </div>
 
-          <Section className="mb-5" title="Cómo ha cambiado" sub={`Suma de todas las monedas en ${league} entre fotos guardadas.`}>
-            <LineChart data={lineData(B.totSeries)} series={[{ key: "v", label: league }]} label={`${league} por ${per}`} height={210} legend={false} categoryLabel="Foto"
-              formatValue={(v) => usd(v)} formatTick={(v) => "$" + Math.round(v).toLocaleString("es-ES")} />
-          </Section>
-
-          <Section title="Ranking y retiro" sub="Con la barra fantasma de la foto elegida y el tiempo hasta el retiro mínimo.">
+          <Section className="mb-5" icon={<Wallet className={ic} />} title="Ranking y tiempo hasta el retiro" sub={`Una fila por moneda. Debajo de cada importe verás ${R ? "el cambio frente a la foto elegida" : "cuánto tardas en llegar al retiro mínimo"}.`}>
             {cmpNote}
             <div className="grid gap-1.5">
               {[...B.priced].map((r) => {
@@ -358,7 +407,12 @@ export default function App() {
             {B.internal.length > 0 && <p className="mt-4 text-[13px] text-[var(--text-secondary)]">{B.internal.map((r) => r.c).join(", ")}: moneda{B.internal.length > 1 ? "s" : ""} interna{B.internal.length > 1 ? "s" : ""} del juego, sin precio de mercado ni retiro; van solo en la tabla.</p>}
           </Section>
 
-          <Section className="mt-5" title="Tabla" sub="Pulsa una cabecera para ordenar.">
+          <Section className="mb-5" icon={<ChartLine className={ic} />} title="Cómo ha cambiado" sub={`Suma de todas las monedas en ${league} entre las fotos guardadas.`}>
+            <LineChart data={lineData(B.totSeries)} series={[{ key: "v", label: league }]} label={`${league} por ${per}`} height={210} legend={false} categoryLabel="Foto"
+              formatValue={(v) => usd(v)} formatTick={(v) => "$" + Math.round(v).toLocaleString("es-ES")} />
+          </Section>
+
+          <Section icon={<Table2 className={ic} />} title="Tabla de datos" sub="Pulsa una cabecera para ordenar.">
             <div className="max-h-[460px] overflow-auto rounded-lg"><SortableDataTable rows={leagueRows} columns={leagueCols} rowKey="moneda" caption="Monedas de la liga" defaultSort={{ key: "usdmes", direction: "desc" }} itemName={{ one: "moneda", other: "monedas" }} /></div>
           </Section>
         </TabsContent>
@@ -377,8 +431,24 @@ export default function App() {
         </div>
       )}
 
-      <footer className="pt-8 text-[12.5px] text-[var(--text-muted)]">
-        Datos: calculadora pública de minaryganar.com (recompensas por bloque, potencia de red, duración de bloque y precios de Binance). Es una foto del momento: las recompensas, la red y los precios cambian. Estimación, no promesa de ganancias.
+      <Section className="mt-8" icon={<BookOpen className={ic} />} title="Cómo funciona" sub="Las palabras clave de la página, explicadas.">
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13.5px] md:grid-cols-2">
+          {[
+            ["Poder de liga", "Lo que suman tus mineros y tus juegos. Decide en qué liga estás y qué liga puedes alcanzar."],
+            ["Potencia máx. de cada liga / la mía", "“Máx.” calcula cada liga como si la tuvieras llena (su tope de Eh/s; Legend usa su mínimo). “La mía” usa tu potencia total en todas."],
+            ["Tu cuota de red", "La parte que tu potencia representa del total de la red en esa liga y moneda (máximo 100 %). Más cuota, más recompensa."],
+            ["Retiro mínimo", "Cantidad que necesitas acumular de una moneda para poder retirarla. “Hasta el retiro” es el tiempo estimado en llegar."],
+            ["Foto anterior (contorno discontinuo)", "Compara con una captura guardada antes. Las “reconstruidas” solo conocen las recompensas por bloque; red, duraciones y precios son los actuales."],
+            ["Datos diarios", "No es tiempo real: una tarea guarda una foto al día de minaryganar.com. Tu poder lo escribes tú arriba; no se lee de tu cuenta."],
+          ].map(([t, d]) => (
+            <div key={t}><dt className="font-medium text-[var(--foreground)]">{t}</dt><dd className="mt-0.5 text-[var(--text-secondary)]">{d}</dd></div>
+          ))}
+        </dl>
+      </Section>
+
+      <footer className="flex items-start gap-2 pt-8 text-[12.5px] text-[var(--text-muted)]">
+        <Info className="mt-0.5 size-4 shrink-0" />
+        <span>Fuente: calculadora pública de minaryganar.com (recompensas por bloque, potencia de red, duración de bloque y precios de Binance). Es una foto del momento: las recompensas, la red y los precios cambian. Estimación, no promesa de ganancias.</span>
       </footer>
     </div>
   );
